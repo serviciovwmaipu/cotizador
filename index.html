@@ -110,7 +110,7 @@ function parse(wb){
  const P=c=>{const x=pz[up(c)];if(!x)return{d:c,p:null,t:false};if(typeof x.p==='string')return{d:x.d||c,p:null,t:true};return{d:x.d||c,p:x.p>0?x.p:null,t:false}};
  const sv={},ds={},ot=[],ct=[],ac=[];
  rows('Servicios por KM').forEach(r=>{if(!r[0]||!r[3])return;const k=String(r[0]).trim()+'|'+String(r[1]||'').trim();sv[k]=sv[k]||{};const e=sv[k][r[2]]=sv[k][r[2]]||{ins:[],mo:null};const x=P(r[3]);
-  if(up(r[3]).startsWith('MO-'))e.mo=x.p;else e.ins.push([x.d,typeof r[5]==='number'?r[5]:1,x.p])});
+  if(up(r[3]).startsWith('MO-'))e.mo=x.p;else e.ins.push([x.d,typeof r[5]==='number'?r[5]:1,x.p,r[3]])});
  const dk=(r,i)=>{const k=String(r[0]).trim()+'|'+String(r[1]||'').trim();return ds[k]=ds[k]||{kit:[],mo:0,op:[],cons:false}};
  rows('Distribucion - Kit Basico').forEach(r=>{if(!r[0]||!r[2])return;const e=dk(r),x=P(r[2]),q=typeof r[4]==='number'?r[4]:1;if(x.t)e.cons=true;
   if(up(r[2]).endsWith('-MO'))e.mo=x.p||0;else e.kit.push([x.d,q,x.p||0])});
@@ -193,7 +193,7 @@ function body(){
   if(inCart('servicio'))return`<div class="note">Ya hay un Service de este vehículo en el carrito. Quitalo si querés elegir otro kilometraje.</div>`;
   if(!ks.length)return`<div class="note">No hay Services cargados para este vehículo.</div>`;
   let h=`<div style="margin-top:16px"><label class="fl">Kilometraje</label>`;
-  ks.forEach(k=>{const s=sv[k];h+=`<div class="row ${S.km==k?'on':''}" onclick="S.km='${k}';S.mb=null;render()"><span class="n">${(+k).toLocaleString('es-AR')} km${isRecKm(k)&&elig()?'<small>Se recomienda agregar Distribución</small>':''}</span><span class="p">${fmt(tS(s))}${isBonif(k)&&s.mo?`<small>o ${fmt(tS(s)-s.mo)} con M.O. bonificada</small>`:''}</span></div>`});
+  ks.forEach(k=>{const s=sv[k];if(s.ins.some(i=>!i[2])){h+=`<div class="row off"><span class="n">${(+k).toLocaleString('es-AR')} km</span><span class="p"><small>Consultar</small></span></div>`;return}h+=`<div class="row ${S.km==k?'on':''}" onclick="S.km='${k}';S.mb=null;render()"><span class="n">${(+k).toLocaleString('es-AR')} km${isRecKm(k)&&elig()?'<small>Se recomienda agregar Distribución</small>':''}</span><span class="p">${fmt(tS(s))}${isBonif(k)&&s.mo?`<small>o ${fmt(tS(s)-s.mo)} con M.O. bonificada</small>`:''}</span></div>`});
   if(S.km){const s=sv[S.km],bn=isBonif(S.km)&&s.mo,sel=S.mb;
    h+=`<div class="det">${s.ins.map(i=>`<div><span>${i[0]}${i[1]>1?' ×'+i[1]:''}</span><b>${fmt(i[2]*i[1])}</b></div>`).join('')}<div><span>Mano de obra</span><b>${!s.mo?'a confirmar':bn&&sel=='bonif'?'Bonificada':fmt(s.mo)}</b></div></div>`;
    if(bn)h+=`<label class="fl" style="margin-top:16px">¿Cómo querés cotizarlo?</label>
@@ -282,7 +282,9 @@ async function live(){if(SHEET_ID.startsWith('PEGAR'))return;const st=m=>{$('xs'
    const R=csv(t),H0={'Accesorios':'codigo pieza','Contratos':'modelo','Config':'clave','Financiacion':'orden','Promociones':'orden','PromoItems':'promo'}[n];if(H0&&!String((R[0]||[])[0]||'').trim().toLowerCase().startsWith(H0))throw new Error('esa pestaña no existe en el Sheet');rows[n]=R.slice(1).map(a=>a.map((v,i)=>v===''?null:(NUMC[n]||[]).includes(i)?num(v):v));Sh[n]=1}catch(e){bad.push(n+' → '+(e.message==='Failed to fetch'?'bloqueado por el navegador (CORS/red)':e.message))}}));
   if(['Piezas','Servicios por KM','Distribucion - Kit Basico'].some(n=>!Sh[n]))throw new Error(bad.join(' | '));
   const d=parse({Sheets:Sh,__rows:rows});if(!Object.keys(d.veh).length)throw new Error('se leyó el Sheet pero no encontré vehículos (¿nombres de pestañas o columnas cambiados?)');
-  D=d;SRC='Google Sheets';st('<span class="ok">✓ Google Sheets (en vivo)'+(bad.length?' · sin leer: '+bad.join(', '):'')+'</span>');render()}
+  const miss=[];let tot=0;Object.values(d.sv).forEach(g=>Object.values(g).forEach(s=>s.ins.forEach(i=>{tot++;if(!i[2])miss.push(i[3])})));const mu=[...new Set(miss)];
+  if(tot&&miss.length/tot>.1)throw new Error('el Sheet tiene '+miss.length+' de '+tot+' repuestos de Services sin precio legible (ej: '+mu.slice(0,4).join(', ')+'). Revisá la pestaña Piezas');
+  D=d;SRC='Google Sheets';st('<span class="ok">✓ Google Sheets (en vivo)'+(bad.length?' · sin leer: '+bad.join(', '):'')+'</span>'+(mu.length?'<br><span class="err">⚠ '+mu.length+' códigos sin precio en Piezas: '+mu.slice(0,6).join(', ')+'</span>':''));render()}
  catch(e){console.warn(e);st('<span class="err">No pude leer el Sheet ('+e.message+') — usando el Excel incluido</span>')}}
 if(location.hash==='#admin')document.querySelector('.xl').style.display='flex';
 (function(){const b=$('xl').textContent.trim();try{load(XLSX.read(b,{type:'base64'}),'Excel original')}catch(e){$('xs').innerHTML='<span class="err">Error al leer el Excel incluido</span>';D={veh:{},sv:{},ds:{},ot:[],ct:[],ac:[],cfg:{},fin:[],pr:[],pit:[]};render()}})();
